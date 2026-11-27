@@ -1,0 +1,7 @@
+employee_id,employee_name,department,salary
+1,Amit,Sales,30000
+2,Priya,HR,
+3,Rahul,,45000
+4,Neha,IT,50000
+5,Arjun,Sales,
+6,Sneha,HR,40000

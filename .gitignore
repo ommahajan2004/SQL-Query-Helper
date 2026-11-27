@@ -1,0 +1,35 @@
+
+# Virtual Environment
+venv/
+.venv/
+env/
+
+# Python Cache Files
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Pytest Cache
+.pytest_cache/
+
+# Streamlit Cache
+.streamlit/secrets.toml
+
+# Environment Variables
+.env
+
+# Database Files
+outputs/*.db
+outputs/*.sqlite
+outputs/*.sqlite3
+
+# Generated Output Files
+outputs/*.csv
+outputs/*.xlsx
+
+# IDE Settings
+.vscode/
+
+# Operating System Files
+.DS_Store
+Thumbs.db
