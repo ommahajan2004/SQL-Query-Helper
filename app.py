@@ -5,6 +5,7 @@ import pandas as pd
 from src.database import initialize_database
 from src.dataset_manager import load_dataset, import_dataset
 from src.query_engine import execute_query
+from src.ai_assistant import generate_sql
 from src.schema_manager import get_tables, get_table_schema
 from src.data_profiler import profile_dataset
 from src.export_manager import export_query_results
@@ -322,7 +323,8 @@ page = st.sidebar.radio(
         "Schema Explorer",
         "Data Profiler",
         "Saved Queries",
-        "Query History"
+        "Query History",
+        "AI SQL Assistant"
     ],
     key="page",
     index=0
@@ -1121,3 +1123,220 @@ elif page == "Query History":
             "No query history available yet. "
             "Execute a SQL query to see its history here."
         )
+
+# -----------------------------------------
+# AI SQL ASSISTANT
+# -----------------------------------------
+
+elif page == "AI SQL Assistant":
+
+    st.header("🤖 AI SQL Assistant")
+
+    st.caption(
+        "Ask questions about your uploaded datasets "
+        "and generate SQL queries using AI."
+    )
+
+    st.divider()
+
+    # Initialize chat history
+    if "ai_chat_history" not in st.session_state:
+        st.session_state["ai_chat_history"] = []
+
+    # -----------------------------------------
+    # RETRIEVE DATABASE SCHEMA
+    # -----------------------------------------
+
+    try:
+
+        tables = get_tables()
+
+        schema_context = []
+
+        for table in tables:
+
+            table_name = table["table_name"]
+
+            schema_context.append({
+                "table_name": table_name,
+                "columns": get_table_schema(table_name)
+            })
+
+    except Exception as error:
+
+        st.error(
+            f"Unable to retrieve database schema: {error}"
+        )
+
+        schema_context = []
+
+    # -----------------------------------------
+    # CHECK AVAILABLE DATASETS
+    # -----------------------------------------
+
+    if not schema_context:
+
+        st.info(
+            "Please upload a dataset first before using "
+            "the AI SQL Assistant."
+        )
+
+    else:
+
+        st.success(
+            f"Connected to {len(schema_context)} uploaded table(s)."
+        )
+
+        # Display available database schema
+        with st.expander("View Available Database Schema"):
+
+            for table in schema_context:
+
+                st.markdown(
+                    f"**Table: {table['table_name']}**"
+                )
+
+                st.dataframe(
+                    table["columns"],
+                    use_container_width=True,
+                    hide_index=True
+                )
+
+        st.divider()
+
+        # -----------------------------------------
+        # RETRIEVE GEMINI API KEY
+        # -----------------------------------------
+
+        try:
+
+            api_key = st.secrets["GEMINI_API_KEY"]
+
+        except Exception:
+
+            api_key = None
+
+        if not api_key:
+
+            st.warning(
+                "Gemini API key is not configured. "
+                "Please configure GEMINI_API_KEY in "
+                "Streamlit Secrets."
+            )
+
+        # -----------------------------------------
+        # DISPLAY PREVIOUS CONVERSATION
+        # -----------------------------------------
+
+        for index, message in enumerate(
+            st.session_state["ai_chat_history"]
+        ):
+
+            with st.chat_message(message["role"]):
+
+                if message["role"] == "user":
+
+                    st.markdown(message["content"])
+
+                else:
+
+                    # Display error responses safely
+                    if message.get("error"):
+
+                        st.error(message["error"])
+
+                    # Display successful AI responses
+                    else:
+
+                        st.markdown("**Generated SQL**")
+
+                        st.code(
+                            message["sql"],
+                            language="sql"
+                        )
+
+                        st.markdown("**Explanation**")
+
+                        st.write(message["explanation"])
+
+                        # Load SQL into the existing SQL Editor
+                        st.button(
+                            "Use in SQL Editor",
+                            key=f"use_ai_sql_{index}",
+                            on_click=load_query_into_editor,
+                            args=(message["sql"],)
+                        )
+
+        # -----------------------------------------
+        # CHAT INPUT
+        # -----------------------------------------
+
+        question = st.chat_input(
+            "Ask a question about your uploaded data..."
+        )
+
+        if question:
+
+            # Save user question
+            st.session_state["ai_chat_history"].append({
+                "role": "user",
+                "content": question
+            })
+
+            # Check API key
+            if not api_key:
+
+                st.session_state["ai_chat_history"].append({
+                    "role": "assistant",
+                    "error": (
+                        "Gemini API key is missing. "
+                        "Please configure it in Streamlit Secrets."
+                    )
+                })
+
+            else:
+
+                # Generate SQL using Gemini
+                with st.spinner("Generating SQL with Gemini..."):
+
+                    try:
+
+                        result = generate_sql(
+                            question,
+                            schema_context,
+                            api_key
+                        )
+
+                        # Save successful response
+                        st.session_state["ai_chat_history"].append({
+                            "role": "assistant",
+                            "sql": result["sql"],
+                            "explanation": result["explanation"]
+                        })
+
+                    except Exception as error:
+
+                        # Save error response without SQL fields
+                        st.session_state["ai_chat_history"].append({
+                            "role": "assistant",
+                            "error": str(error)
+                        })
+
+            st.rerun()
+
+        # -----------------------------------------
+        # CLEAR CHAT HISTORY
+        # -----------------------------------------
+
+        if st.session_state["ai_chat_history"]:
+
+            st.divider()
+
+            if st.button(
+                "Clear Chat History",
+                type="secondary"
+            ):
+
+                st.session_state["ai_chat_history"] = []
+
+                st.rerun()
